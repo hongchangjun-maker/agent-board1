@@ -1,0 +1,339 @@
+<!-- index.html -->
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>GPT 에이전트 링크 보드</title>
+<meta name="color-scheme" content="light dark">
+<style>
+  :root{
+    --bg:#0b1020; --card:#121933; --text:#e8edff; --muted:#9db1ff;
+    --accent:#5ac8fa; --accent2:#ff9f0a; --ok:#34c759; --warn:#ffd60a; --danger:#ff453a;
+    --border:rgba(255,255,255,.12); --shadow:0 6px 24px rgba(0,0,0,.35);
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f6f7fb; --card:#ffffff; --text:#1d2233; --muted:#5f6b8a;
+           --accent:#007aff; --accent2:#ff8a00; --ok:#007a3d; --warn:#b47300; --danger:#c2271e; --border:rgba(0,0,0,.12);}
+  }
+  *{box-sizing:border-box}
+  body{margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Apple SD Gothic Neo, Noto Sans KR, sans-serif; background:var(--bg); color:var(--text);}
+  header{position:sticky; top:0; z-index:10; backdrop-filter:saturate(160%) blur(8px); background:linear-gradient( to bottom, rgba(0,0,0,.2), rgba(0,0,0,0) ); padding:16px 12px}
+  .wrap{max-width:1100px; margin:0 auto; padding:12px;}
+  h1{margin:0 0 8px; font-size: clamp(20px, 3vw, 28px);}
+  .toolbar{display:grid; gap:8px; grid-template-columns:1fr; margin-top:8px}
+  .row{display:flex; gap:8px; flex-wrap:wrap}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:16px; padding:16px; box-shadow:var(--shadow)}
+  input[type="file"]{display:none}
+  .filelabel{display:inline-flex; align-items:center; gap:8px; padding:10px 14px; border-radius:12px; border:1px dashed var(--border); cursor:pointer; background:rgba(255,255,255,.03)}
+  .filelabel:focus-visible{outline:2px solid var(--accent)}
+  .pill{display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; border:1px solid var(--border); background:rgba(255,255,255,.04); color:var(--muted); font-size:12px}
+  .pill input{margin-right:6px}
+  .select, .text, .btn{padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:var(--card); color:var(--text)}
+  .text{flex:1; min-width:200px}
+  .btn{cursor:pointer}
+  .btn.primary{background:linear-gradient(135deg, var(--accent), var(--accent2)); color:white; border:none}
+  .btn.ghost{background:transparent}
+  .grid{display:grid; gap:12px}
+  .grid.cards{grid-template-columns:repeat(auto-fill, minmax(220px,1fr))}
+  .grid.list{grid-template-columns:1fr}
+  .section{margin:18px 0}
+  .section>h2{font-size:18px; margin:6px 0 10px; color:var(--muted)}
+  .item{display:flex; flex-direction:column; gap:10px; padding:14px; border:1px solid var(--border); border-radius:14px; background:rgba(255,255,255,.02)}
+  .item .title{font-weight:700}
+  .item .desc{color:var(--muted); font-size:13px; line-height:1.4}
+  .badges{display:flex; gap:6px; flex-wrap:wrap}
+  .badge{font-size:11px; padding:4px 8px; border-radius:999px; border:1px solid var(--border); color:var(--muted)}
+  .go{align-self:flex-start; padding:8px 10px; border-radius:10px; background:var(--accent); color:white; border:none; cursor:pointer}
+  .go:focus-visible{outline:2px solid white}
+  .empty{opacity:.7; font-size:14px; text-align:center; padding:24px}
+  footer{padding:24px; color:var(--muted); text-align:center}
+  .kbd{font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; background:rgba(0,0,0,.2); padding:2px 6px; border-radius:6px}
+  .danger{color:var(--danger)}
+  .toggle{display:inline-flex; gap:8px; align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1 aria-live="polite">GPT 에이전트 링크 보드</h1>
+    <div class="toolbar card" role="region" aria-label="도구 모음">
+      <div class="row" role="group" aria-label="불러오기">
+        <label for="file" class="filelabel" tabindex="0" aria-describedby="fileHelp">
+          📄 파일 선택/드롭 (TXT, CSV)
+        </label>
+        <input id="file" type="file" accept=".txt,.csv" />
+        <div id="fileHelp" class="pill">열 순서: 이름, 설명, 링크, 공개설정, 지식기반, 편집링크</div>
+        <button id="loadSample" class="btn ghost" title="마지막 저장본 불러오기">최근 저장본 로드</button>
+        <button id="clearData" class="btn ghost danger" title="저장본 삭제">저장본 삭제</button>
+      </div>
+      <div class="row" role="group" aria-label="검색과 보기">
+        <input id="q" class="text" type="search" placeholder="검색: 이름·설명·카테고리" aria-label="검색" />
+        <select id="groupBy" class="select" aria-label="분류 기준">
+          <option value="공개설정">분류: 공개설정(L2/L3/나만보기)</option>
+          <option value="이름접두">분류: 이름 첫 글자(A~Z, 가~힣)</option>
+          <option value="키워드">분류: 키워드(이름/설명 단어)</option>
+        </select>
+        <select id="sortBy" class="select" aria-label="정렬">
+          <option value="이름">정렬: 이름</option>
+          <option value="설명">정렬: 설명</option>
+          <option value="공개설정">정렬: 공개설정</option>
+        </select>
+        <span class="toggle pill"><input id="viewGrid" type="checkbox" checked />그리드 보기</span>
+        <span class="toggle pill"><input id="hiContrast" type="checkbox" />고대비</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap" id="app" tabindex="-1">
+  <div class="empty card">파일을 선택하거나 드래그&드롭하세요. <span class="kbd">Ctrl/Cmd + K</span>로 검색창 바로가기.</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>※ 보안: 사용자 입력은 로컬에만 저장(localStorage). 링크 열기는 새 탭에서만 진행됩니다.</div>
+  </div>
+</footer>
+
+<script>
+/* ===== 유틸 ===== */
+const $ = (sel, root=document) => root.querySelector(sel);
+const h = (tag, props={}, ...children) => {
+  const el = document.createElement(tag);
+  Object.entries(props).forEach(([k,v])=>{
+    if (k === "class") el.className = v;
+    else if (k === "dataset") Object.assign(el.dataset, v);
+    else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v, {passive:true});
+    else if (v !== undefined && v !== null) el.setAttribute(k, v);
+  });
+  for (const c of children){
+    if (c == null) continue;
+    if (typeof c === "string") el.appendChild(document.createTextNode(c));
+    else el.appendChild(c);
+  }
+  return el;
+};
+
+const STORAGE_KEY = "agentLinkBoard:data";
+
+/* ===== 상태 ===== */
+let rows = []; // [{이름,설명,링크,공개설정,지식기반,편집링크}]
+let viewState = { q:"", groupBy:"공개설정", sortBy:"이름", grid:true, hiContrast:false };
+
+/* ===== 파서: 느슨한 CSV (쉼표 기준, 큰따옴표 지원 최소화) ===== */
+function parseCSV(text){
+  // 줄 단위
+  const lines = text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  // 헤더 판단
+  const first = lines[0];
+  const isHeader = /이름|설명|링크|공개설정/.test(first);
+  const start = isHeader ? 1 : 0;
+
+  const out = [];
+  for (let i=start;i<lines.length;i++){
+    const line = lines[i];
+    const cols = smartSplit(line);
+    // 기대 열: 6
+    if (cols.length < 3) continue; // 최소: 이름, 설명, 링크
+    // 길이 보정
+    const [name, desc, link, pub, kb, edit] = normalizeCols(cols);
+    out.push({
+      이름:name?.trim()||"",
+      설명:desc?.trim()||"",
+      링크:link?.trim()||"",
+      공개설정:pub?.trim()||"미분류",
+      지식기반:kb?.trim()||"",
+      편집링크:edit?.trim()||""
+    });
+  }
+  return out;
+
+  function smartSplit(s){
+    // 큰따옴표로 감싼 필드의 쉼표는 유지, 외부 쉼표만 분리
+    const res=[]; let cur=""; let inQ=false;
+    for (let i=0;i<s.length;i++){
+      const ch=s[i];
+      if (ch === '"'){ inQ = !inQ; continue;}
+      if (ch === ',' && !inQ){ res.push(cur); cur=""; continue;}
+      cur += ch;
+    }
+    res.push(cur);
+    return res;
+  }
+  function normalizeCols(c){
+    if (c.length === 6) return c;
+    if (c.length > 6){
+      // 설명에 쉼표가 많을 가능성: [이름][설명...여러칸][링크][공개][지식][편집]
+      const name = c[0];
+      const link = c[c.length-4];
+      const pub  = c[c.length-3];
+      const kb   = c[c.length-2];
+      const edit = c[c.length-1];
+      const desc = c.slice(1, c.length-4).join(", ");
+      return [name, desc, link, pub, kb, edit];
+    }
+    // 부족하면 빈칸 채우기
+    return [...c, "", "", "", "", "", ""].slice(0,6);
+  }
+}
+
+/* ===== 렌더 ===== */
+function render(){
+  const app = $("#app");
+  app.innerHTML = "";
+  if (!rows.length){
+    app.appendChild(h("div",{class:"empty card"},"데이터가 없습니다. 상단에서 파일을 불러오세요."));
+    return;
+  }
+
+  // 필터
+  const q = viewState.q.toLowerCase();
+  const filtered = rows.filter(r=>{
+    const blob = `${r.이름} ${r.설명} ${r.공개설정}`.toLowerCase();
+    return !q || blob.includes(q);
+  });
+
+  // 정렬
+  const sortKey = viewState.sortBy;
+  filtered.sort((a,b)=>{
+    const A = (a[sortKey]||"").toString().toLowerCase();
+    const B = (b[sortKey]||"").toString().toLowerCase();
+    return A.localeCompare(B, "ko");
+  });
+
+  // 그룹핑
+  const groups = groupBy(filtered, viewState.groupBy);
+
+  // 섹션 렌더
+  for (const [key, items] of Object.entries(groups)){
+    const section = h("section",{class:"section", role:"region", "aria-label":`${key} 섹션`},
+      h("h2",{}, `📁 ${key} (${items.length})`),
+      h("div",{class:`grid ${viewState.grid?'cards':'list'}`, role:"list"},
+        ...items.map(itemCard)
+      )
+    );
+    app.appendChild(section);
+  }
+  // 포커스 이동 (접근성)
+  app.focus({preventScroll:false});
+
+  function badge(text){
+    let color = "var(--badge)";
+    if (/^L3$/i.test(text)) color = "linear-gradient(135deg, var(--ok), #8BC34A)";
+    else if (/^L2$/i.test(text)) color = "linear-gradient(135deg, var(--warn), #ffb300)";
+    else if (/나만보기/.test(text)) color = "linear-gradient(135deg, var(--danger), #ff6b6b)";
+    return h("span",{class:"badge", style:`background:${color}; color:white; border:none`}, text);
+  }
+  function itemCard(r){
+    const btnGo = h("button",{class:"go", onclick:()=>openLink(r.링크), "aria-label":`${r.이름} 링크 열기`},"열기");
+    const btnEdit = r.편집링크 ? h("button",{class:"go", style:"background:#6c5ce7", onclick:()=>openLink(r.편집링크), "aria-label":`${r.이름} 편집링크 열기`}, "편집") : null;
+
+    return h("article",{class:"item", role:"listitem"},
+      h("div",{class:"title"}, r.이름 || "(제목 없음)"),
+      h("div",{class:"desc"}, r.설명 || "설명 없음"),
+      h("div",{class:"badges"},
+        badge(r.공개설정 || "미분류"),
+        r.지식기반 ? h("span",{class:"badge"}, `지식기반: ${r.지식기반}`) : null
+      ),
+      h("div",{class:"row"},
+        btnGo,
+        btnEdit
+      )
+    );
+  }
+}
+
+function groupBy(list, mode){
+  const map = {};
+  const put = (k, v) => { (map[k] ||= []).push(v); };
+
+  for (const r of list){
+    if (mode === "공개설정"){
+      put(r.공개설정 || "미분류", r);
+    } else if (mode === "이름접두"){
+      const ch = (r.이름||"?")[0] || "?";
+      // 한글/알파벳 구간화
+      const key = /^[A-Za-z]/.test(ch) ? ch.toUpperCase()
+              : /[가-힣]/.test(ch) ? ch
+              : "#";
+      put(key, r);
+    } else if (mode === "키워드"){
+      // 이름/설명에서 2~8자 단어 추출, 상위 1개 키워드
+      const words = `${r.이름} ${r.설명}`.toLowerCase().match(/[a-z가-힣0-9]{2,8}/g) || [];
+      const pick = (words.find(w=>["ai","gpt","마스터","전문","분석","테스트","링크"].includes(w)) || words[0] || "기타").toUpperCase();
+      put(pick, r);
+    }
+  }
+  // 키 정렬
+  return Object.fromEntries(Object.entries(map).sort(([a],[b])=>a.localeCompare(b,"ko")));
+}
+
+/* ===== 이벤트 & 로딩 ===== */
+$("#file").addEventListener("change", async (e)=>{
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  try{
+    rows = parseCSV(text);
+    if (!rows.length) throw new Error("유효한 데이터가 없습니다.");
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+    render();
+  }catch(err){
+    alert("파싱 중 오류가 발생했습니다. 파일 형식을 확인해주세요.\n\n" + err.message);
+  }
+});
+document.addEventListener("dragover", e=>{ e.preventDefault(); }, {passive:false});
+document.addEventListener("drop", async e=>{
+  e.preventDefault();
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  const text = await file.text();
+  try{
+    rows = parseCSV(text);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+    render();
+  }catch(err){ alert("파싱 실패: " + err.message); }
+});
+
+// 컨트롤 바인딩
+$("#q").addEventListener("input", e=>{ viewState.q = e.target.value; render(); });
+$("#groupBy").addEventListener("change", e=>{ viewState.groupBy = e.target.value; render(); });
+$("#sortBy").addEventListener("change", e=>{ viewState.sortBy = e.target.value; render(); });
+$("#viewGrid").addEventListener("change", e=>{ viewState.grid = e.target.checked; render(); });
+$("#hiContrast").addEventListener("change", e=>{
+  viewState.hiContrast = e.target.checked;
+  document.documentElement.style.setProperty("--accent", viewState.hiContrast ? "#00e5ff" : getComputedStyle(document.documentElement).getPropertyValue("--accent"));
+  render();
+});
+$("#loadSample").addEventListener("click", ()=>{
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (!saved){ alert("저장된 데이터가 없습니다."); return; }
+  rows = JSON.parse(saved);
+  render();
+});
+$("#clearData").addEventListener("click", ()=>{
+  if (confirm("로컬 저장본을 삭제하시겠습니까?")) localStorage.removeItem(STORAGE_KEY);
+});
+
+// 단축키: Ctrl/Cmd+K -> 검색 포커스
+document.addEventListener("keydown", (e)=>{
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="k"){ e.preventDefault(); $("#q").focus(); }
+});
+
+// 링크 열기 (보안)
+function openLink(url){
+  try{
+    const u = new URL(url);
+    window.open(u.toString(), "_blank", "noopener,noreferrer");
+  }catch{
+    alert("유효하지 않은 링크입니다.");
+  }
+}
+
+// 최초 로드: 자동 렌더(빈화면)
+render();
+</script>
+</body>
+</html>
